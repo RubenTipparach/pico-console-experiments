@@ -165,7 +165,13 @@ jobs:
     # guard is mandatory. It is a separate boolean rather than a comparison
     # against '[]' because that string coercion is not reliable.
     if: needs.detect.outputs.has_work == 'true'
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest. latest moved to 26.04 and GCC 15, and the
+    # host tools pico-sdk 2.0.0 builds for itself (pioasm, picotool) do not
+    # compile there: their headers lean on <cstdint> arriving transitively,
+    # which GCC 15 no longer does, so every game failed in the PicoSystem
+    # step before any of its own code was reached. Move this when the SDK
+    # pair moves.
+    runs-on: ubuntu-24.04
     # A leg was about three minutes warm and about six cold, since the
     # emscripten half deliberately never caches. It now compiles each game a
     # third time, for the Tufty, so budget for roughly half again on top. 35
