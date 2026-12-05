@@ -1,8 +1,92 @@
 {
   "games": [
     {
-      "built_at": "2026-12-05T19:54:20Z",
-      "commit": "ccc4110",
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/catcoin",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "catcoin",
+      "target": "catcoin",
+      "thumby": false,
+      "title": "Cat Coin Pusher",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/dumblander",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "dumblander",
+      "target": "dumblander",
+      "thumby": false,
+      "title": "Dumb Lander",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/dustrider",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "dustrider",
+      "target": "dustrider",
+      "thumby": false,
+      "title": "Dust Rider",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/jokerreels",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "jokerreels",
+      "target": "jokerreels",
+      "thumby": false,
+      "title": "Joker Reels",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/kingfisher",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "kingfisher",
+      "target": "kingfisher",
+      "thumby": false,
+      "title": "Kingfisher",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/picomon",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "picomon",
+      "target": "picomon",
+      "thumby": false,
+      "title": "Picomon",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/picospace",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "picospace",
+      "target": "picospace",
+      "thumby": false,
+      "title": "Pico Space Program",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
       "dir": "games/skylark",
       "has_thumbnail": true,
       "sdk": "32blit",
@@ -11,8 +95,44 @@
       "thumby": true,
       "title": "Skylark",
       "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/stardancer",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "stardancer",
+      "target": "stardancer",
+      "thumby": false,
+      "title": "Star Dancer",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/tomlander",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "tomlander",
+      "target": "tomlander",
+      "thumby": false,
+      "title": "Tom Lander",
+      "web": true
+    },
+    {
+      "built_at": "2026-12-05T22:14:51Z",
+      "commit": "b84b3a7",
+      "dir": "games/twinflare",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "twinflare",
+      "target": "twinflare",
+      "thumby": false,
+      "title": "Twin Flare",
+      "web": true
     }
   ],
-  "generated_at": "2026-12-05T19:54:20Z",
+  "generated_at": "2026-12-05T22:14:51Z",
   "schema": 2
 }
