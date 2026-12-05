@@ -1,0 +1,18 @@
+{
+  "games": [
+    {
+      "built_at": "2026-12-05T19:54:20Z",
+      "commit": "ccc4110",
+      "dir": "games/skylark",
+      "has_thumbnail": true,
+      "sdk": "32blit",
+      "slug": "skylark",
+      "target": "skylark",
+      "thumby": true,
+      "title": "Skylark",
+      "web": true
+    }
+  ],
+  "generated_at": "2026-12-05T19:54:20Z",
+  "schema": 2
+}
