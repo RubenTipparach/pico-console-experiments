@@ -115,8 +115,11 @@ class Picoboot private constructor(
         }
     }
 
+    // The status is a zero length packet. picotool asks for one byte and gets
+    // none, and so does this: a zero byte request is not reliably completed
+    // by every Android USB stack.
     private fun ackIn() {
-        if (connection.bulkTransfer(epIn, ByteArray(1), 0, TIMEOUT_MS) < 0) {
+        if (connection.bulkTransfer(epIn, ByteArray(1), 1, TIMEOUT_MS) != 0) {
             throw IOException("the Thumby did not acknowledge")
         }
     }
