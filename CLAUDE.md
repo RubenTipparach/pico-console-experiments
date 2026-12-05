@@ -499,6 +499,14 @@ BOOTSEL mode and copies a selected `.uf2` across. Keep it quick and dirty on
 purpose: single form, no installer, no framework churn. It is a tool, not a
 product.
 
+The Thumby has two uploaders of its own, `tools/thumby-android/` (an APK that
+speaks PICOBOOT over USB OTG) and `tools/thumby-wpf/` (a WPF window that
+restarts a running Thumby at 1200 baud and copies to `RPI-RP2`). Both read
+the site's `builds.json` for the games with `thumby: true`, so a new Thumby
+game needs no change to either. They are built by `build.yml` on every run
+and published at `apps/`, where the gallery footer links them. Same spirit:
+one screen, no libraries beyond the platform's.
+
 ## Repository layout
 
 ```
