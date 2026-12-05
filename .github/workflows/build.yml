@@ -116,6 +116,8 @@ jobs:
           python3 tools/tests/test_picomon_trees.py
           python3 tools/tests/test_trackshape.py
           python3 tools/tests/test_objmesh.py
+          python3 tools/tests/test_obj2wire.py
+          python3 tools/tests/test_thumby_games.py
 
   # Reads build.yaml and turns it into the build matrix. Every enabled game is
   # built, every run: what gets built is a decision written down in the repo,
@@ -329,6 +331,30 @@ jobs:
           python3 tools/game_meta.py extract --uf2 "$(find build.tufty -name "$TARGET.uf2" -print -quit)"
           ccache --show-stats
 
+      # The Thumby, for the games that opt in with `thumby: true`. Not a
+      # 32blit board, so this configures the repo in its PSE_THUMBY mode
+      # against the Pico SDK directly, with the same SDK checkout the
+      # PicoSystem build uses: add_picosystem_game is a no-op here and
+      # add_thumby_game makes the .uf2. pico-sdk 2.x fetches and builds its
+      # own picotool at configure time, which is the slow part of this step.
+      - name: Build the .uf2 for Thumby
+        if: matrix.thumby
+        env:
+          GAME: ${{ matrix.slug }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          cmake -S . -B build.thumby -G Ninja \
+            -DPSE_THUMBY=ON \
+            -DPICO_SDK_PATH="$GITHUB_WORKSPACE/../pico-sdk" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DPICO_ONLY_GAME="$GAME"
+          cmake --build build.thumby --parallel
+          ls -l "$(find build.thumby -name "$TARGET.uf2" -print -quit)"
+          ccache --show-stats
+
       - name: Build for the browser
         if: matrix.web
         env:
@@ -352,9 +378,10 @@ jobs:
           GAME: ${{ matrix.slug }}
           TARGET: ${{ matrix.target }}
           WANTS_WEB: ${{ matrix.web }}
+          WANTS_THUMBY: ${{ matrix.thumby }}
         run: |
           set -euo pipefail
-          mkdir -p "out/web/$GAME" out/uf2 out/uf2-tufty
+          mkdir -p "out/web/$GAME" out/uf2 out/uf2-tufty out/uf2-thumby
 
           uf2=$(find build.pico -name "$TARGET.uf2" -print -quit)
           if [ -z "$uf2" ]; then
@@ -369,6 +396,15 @@ jobs:
             exit 1
           fi
           cp "$tufty" "out/uf2-tufty/$GAME.uf2"
+
+          if [ "$WANTS_THUMBY" = "true" ]; then
+            thumby=$(find build.thumby -name "$TARGET.uf2" -print -quit)
+            if [ -z "$thumby" ]; then
+              echo "::error::no Thumby .uf2 produced for $GAME"
+              exit 1
+            fi
+            cp "$thumby" "out/uf2-thumby/$GAME.uf2"
+          fi
 
           if [ "$WANTS_WEB" = "true" ]; then
             # add_picosystem_game renames the Emscripten target to `index`,
@@ -441,7 +477,7 @@ jobs:
             git -C site checkout --orphan gh-pages
             git -C site rm -rf . >/dev/null 2>&1 || true
           fi
-          mkdir -p site/uf2 site/uf2-tufty site/thumbs
+          mkdir -p site/uf2 site/uf2-tufty site/uf2-thumby site/thumbs
 
       - uses: actions/download-artifact@v4
         with:
@@ -456,7 +492,7 @@ jobs:
           PREFIX: ${{ needs.detect.outputs.prefix }}
         run: |
           set -euo pipefail
-          mkdir -p "site/${PREFIX}uf2" "site/${PREFIX}uf2-tufty" "site/${PREFIX}thumbs"
+          mkdir -p "site/${PREFIX}uf2" "site/${PREFIX}uf2-tufty" "site/${PREFIX}uf2-thumby" "site/${PREFIX}thumbs"
           [ -d incoming ] || { echo "nothing rebuilt this run"; exit 0; }
 
           for slug in $(echo "$BUILT" | tr ',' ' '); do
@@ -508,6 +544,10 @@ jobs:
             # card with one button rather than a link to a 404.
             if [ -f "incoming/uf2-tufty/$slug.uf2" ]; then
               cp "incoming/uf2-tufty/$slug.uf2" "site/${PREFIX}uf2-tufty/$slug.uf2"
+            fi
+            # Only games with `thumby: true` ever have one.
+            if [ -f "incoming/uf2-thumby/$slug.uf2" ]; then
+              cp "incoming/uf2-thumby/$slug.uf2" "site/${PREFIX}uf2-thumby/$slug.uf2"
             fi
           done
 

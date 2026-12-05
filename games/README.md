@@ -32,6 +32,7 @@ games/<slug>/
 | `target` | no | CMake target name. Defaults to the slug. |
 | `sdk` | no | `32blit` (default). See the note below. |
 | `web` | no | Build for the browser. Defaults to true for the 32blit SDK. |
+| `thumby` | no | Also build a Thumby `.uf2`. Needs a `pse::MonoGame` and an `add_thumby_game()` call: see `games/skylark`. Defaults to false. |
 | `models` | no | Documentation only. The real list lives in `CMakeLists.txt`. |
 
 Whether a game builds is decided in [`build.yaml`](../build.yaml) at the repo

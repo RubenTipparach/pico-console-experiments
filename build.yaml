@@ -22,6 +22,7 @@ build:
   - dustrider
   - kingfisher
   - picospace
+  - skylark
   - stardancer
 
 hold:
