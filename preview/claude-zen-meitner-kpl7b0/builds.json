@@ -1,7 +1,7 @@
 {
   "games": [
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/catcoin",
       "has_thumbnail": true,
@@ -13,7 +13,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/dumblander",
       "has_thumbnail": true,
@@ -25,7 +25,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/dustrider",
       "has_thumbnail": true,
@@ -37,7 +37,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/jokerreels",
       "has_thumbnail": true,
@@ -49,7 +49,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/kingfisher",
       "has_thumbnail": true,
@@ -61,7 +61,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/picomon",
       "has_thumbnail": true,
@@ -73,7 +73,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/picospace",
       "has_thumbnail": true,
@@ -85,7 +85,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/skylark",
       "has_thumbnail": true,
@@ -97,7 +97,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/stardancer",
       "has_thumbnail": true,
@@ -109,7 +109,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/tomlander",
       "has_thumbnail": true,
@@ -121,7 +121,7 @@
       "web": true
     },
     {
-      "built_at": "2026-12-05T22:14:51Z",
+      "built_at": "2026-12-05T22:18:22Z",
       "commit": "b84b3a7",
       "dir": "games/twinflare",
       "has_thumbnail": true,
@@ -133,6 +133,6 @@
       "web": true
     }
   ],
-  "generated_at": "2026-12-05T22:14:51Z",
+  "generated_at": "2026-12-05T22:18:22Z",
   "schema": 2
 }
