@@ -164,6 +164,34 @@ cannot do it and separation linking has already been tried and abandoned once
 `engine/include/pse/board.hpp` and `engine/src/blit_target.cpp`, never in a
 game.
 
+**The Thumby is a third board, and an opt in one.** TinyCircuits' Thumby is
+an RP2040 like the PicoSystem, but with 2 MB of flash, a 72x40 one bit
+SSD1306 OLED, a dpad and two buttons, and no 32blit board config. A game
+written for it draws into a `pse::MonoCanvas` (`engine/include/pse/mono.hpp`)
+and exports a `pse::MonoGame` with `PSE_MONO_GAME`, in files that never
+include the SDK. That same game is still a normal 32blit game: its
+`game.cpp` maps the SDK's buttons onto the Thumby's six and magnifies the
+canvas with `pse::present_mono`, so it runs on both 32blit boards and has a
+playable page like every other game. The Thumby build is one more `.uf2` of
+the same source, not a fork of it.
+
+- `thumby: true` in `game.yml` is what CI reads, and `add_thumby_game()` in
+  the game's `CMakeLists.txt` is what builds it. `test_thumby_games.py`
+  checks the two agree and that nothing the Thumby compiles includes the SDK.
+- `-DPSE_THUMBY=ON` configures the whole repo against the Pico SDK directly:
+  `add_picosystem_game` becomes a no-op and `add_thumby_game` makes the
+  `.uf2`. Outside that mode `add_thumby_game` is the no-op.
+- `engine/src/thumby_pico.cpp` is the only file that knows the Thumby's
+  pins, the Thumby's half of the board rule above. It switches USB serial
+  on so an uploader can reboot a running Thumby into BOOTSEL (open the port
+  at 1200 baud, or `picotool reboot -u`); nothing is printed.
+- Mono games draw outlines, so their models are wireframes:
+  `tools/obj2wire.py` keeps each polygon's outline from the `.obj` and never
+  a triangulation's diagonals (rule 11 still applies, listed in
+  `models.cmake` as `<slug>_wire_files`).
+- Thumby binaries publish to `/uf2-thumby/<slug>.uf2`, and the gallery card
+  offers a Thumby button only when that file exists.
+
 Do not reach for the raw Pimoroni picosystem SDK. It is device only: no SDL
 target, no Emscripten target, and its single SDL wrapper pull request was closed
 unmerged in 2021 with the branch deleted. A game written against it can ship a
@@ -471,6 +499,14 @@ BOOTSEL mode and copies a selected `.uf2` across. Keep it quick and dirty on
 purpose: single form, no installer, no framework churn. It is a tool, not a
 product.
 
+The Thumby has two uploaders of its own, `tools/thumby-android/` (an APK that
+speaks PICOBOOT over USB OTG) and `tools/thumby-wpf/` (a WPF window that
+restarts a running Thumby at 1200 baud and copies to `RPI-RP2`). Both read
+the site's `builds.json` for the games with `thumby: true`, so a new Thumby
+game needs no change to either. They are built by `build.yml` on every run
+and published at `apps/`, where the gallery footer links them. Same spirit:
+one screen, no libraries beyond the platform's.
+
 ## Repository layout
 
 ```
@@ -484,6 +520,7 @@ web/               gallery templates and the emscripten page shell
 .github/workflows/ the build and publish pipeline
 console/           the multi game console: menu, dispatch, its own tests
 console.yaml       which games are on the console, and in what order
+engine/src/thumby_pico.cpp  the Thumby runner: its pins, its panel, main()
 games/picomon/art/PROPORTIONS.md  the character art blueprint: row budget,
                    what the references measure, what is wrong today
 STORAGE.md         the 16 MB flash: persistence, game library, larger games

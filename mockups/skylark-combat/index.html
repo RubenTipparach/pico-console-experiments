@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skylark: air combat // Thumby 72x40 mockup</title>
+<meta name="description" content="Skylark reworked from a gate run into a dogfight on the Thumby's 72x40 one bit screen: guns, a lock-on missile, waves of fighters.">
+<style>
+  :root{--ink:#e8ecf5;--dim:#8d93a6;--line:#252a3a;--bg:#0b0d15;--panel:#12151f;--accent:#7fd8ff}
+  *,*::before,*::after{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:24px 16px 60px}
+  h1{font-size:19px;margin:0 0 4px;letter-spacing:.04em}
+  h1 span{color:var(--accent)}
+  p.lede{color:var(--dim);margin:0 0 22px;max-width:70ch}
+  h2{font-size:14px;margin:32px 0 10px;letter-spacing:.06em;color:var(--accent)}
+  .bench{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+  .screen{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;max-width:100%}
+  .screen canvas{width:576px;max-width:100%;aspect-ratio:72/40;image-rendering:pixelated;display:block;background:#000;border:1px solid #000}
+  .side{max-width:40ch;color:var(--dim);font-size:12.5px}
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12.5px;margin:8px 0 0}
+  .keys dt{color:var(--ink);white-space:nowrap}
+  .keys dd{margin:0}
+  .pad{display:flex;justify-content:space-between;align-items:center;margin-top:12px;user-select:none;-webkit-user-select:none;touch-action:none}
+  .dpad{display:grid;grid-template-columns:repeat(3,48px);grid-template-rows:repeat(3,48px);gap:4px}
+  .pad button{background:#1c2130;color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;font-size:13px;touch-action:none}
+  .pad button.on{background:#2d3550}
+  .ab{display:flex;gap:12px}
+  .ab button{width:62px;height:62px;border-radius:50%}
+  .grid{display:flex;flex-wrap:wrap;gap:18px}
+  figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;width:308px}
+  figure canvas{width:288px;height:160px;image-rendering:pixelated;display:block;background:#000}
+  figcaption{margin-top:8px;font-size:12px;color:var(--dim)}
+  figcaption b{color:var(--ink);display:block;font-size:13px}
+  ul{color:var(--dim);max-width:75ch;padding-left:20px}
+  ul b{color:var(--ink);font-weight:400}
+</style>
+</head>
+<body>
+<h1>Skylark <span>// air combat</span></h1>
+<p class="lede">Skylark reworked from a gate run into a dogfight on the Thumby's 72x40 one bit screen: guns, a lock-on missile, waves of fighters.</p>
+
+<div class="bench">
+  <div class="screen">
+    <canvas id="live" width="72" height="40"></canvas>
+    <div class="pad" id="pad">
+      <div class="dpad">
+        <span></span><button data-k="up">&#9650;</button><span></span>
+        <button data-k="left">&#9664;</button><span></span><button data-k="right">&#9654;</button>
+        <span></span><button data-k="down">&#9660;</button><span></span>
+      </div>
+      <div class="ab"><button data-k="b">B</button><button data-k="a">A</button></div>
+    </div>
+  </div>
+  <div class="side">
+    <dl class="keys">
+      <dt>down / S</dt><dd>nose up (stick back)</dd>
+      <dt>up / W</dt><dd>nose down</dd>
+      <dt>left right</dt><dd>bank, which turns you</dd>
+      <dt>A / Z</dt><dd>guns, hold to fire</dd>
+      <dt>B / X</dt><dd>missile, once the box is solid</dd>
+    </dl>
+    <p>Keep a fighter inside the reticle and a box closes round it. When the box stops blinking it is locked and a missile will chase it. Guns need four hits and no lock.</p>
+    <p>Top left: kills. Top right: hull. Bottom left: missiles. A pip on the edge points at a fighter off screen, and blinks fast when that fighter has its nose on you.</p>
+    <p>You start in the air. Each wave clear gives back one hull point and both missiles. Waves grow to three fighters, then the fighters get faster and shoot sooner.</p>
+  </div>
+</div>
+
+<h2>Frames</h2>
+<div class="grid" id="frames"></div>
+
+<h2>What changes in the game</h2>
+<ul>
+  <li><b>Gone:</b> the takeoff, the six gates, the landing, the throttle. You fly at a fixed speed so A and B are free for weapons.</li>
+  <li><b>Kept:</b> the flight model, the camera, the ground and horizon renderer, the HUD style, and the board code. Only the rules in <code>flight.cpp</code> and what <code>view.cpp</code> draws change.</li>
+  <li><b>New:</b> fighters with a pursuit AI, bullets, a homing missile, explosions, and a fighter <code>.obj</code> drawn as a wireframe.</li>
+  <li><b>Cost:</b> three fighters, 32 bullets, two missiles and the debris fit in about 1.5 KB of RAM. The fighter model and AI should add under 4 KB of flash. Both are small on the Thumby's 264 KB of RAM and 2 MB of flash.</li>
+</ul>
+
+<script>
+"use strict";
+const W = 72, H = 40, FOCAL = 40, NEAR = 0.5, DEG = Math.PI / 180;
+const FONT = {' ':[0,0,0,0,0,0,0],'!':[4,4,4,4,4,0,4],'+':[0,4,4,31,4,4,0],'-':[0,0,0,31,0,0,0],'/':[1,1,2,4,8,16,16],'0':[14,17,19,21,25,17,14],'1':[4,12,4,4,4,4,14],'2':[14,17,1,2,4,8,31],'3':[31,2,4,2,1,17,14],'4':[2,6,10,18,31,2,2],'5':[31,16,30,1,1,17,14],'6':[6,8,16,30,17,17,14],'7':[31,1,2,4,8,8,8],'8':[14,17,17,14,17,17,14],'9':[14,17,17,15,1,2,12],':':[0,12,12,0,12,12,0],'A':[14,17,17,31,17,17,17],'B':[30,17,17,30,17,17,30],'C':[14,17,16,16,16,17,14],'D':[30,17,17,17,17,17,30],'E':[31,16,16,30,16,16,31],'F':[31,16,16,30,16,16,16],'G':[14,17,16,23,17,17,14],'H':[17,17,17,31,17,17,17],'I':[14,4,4,4,4,4,14],'J':[7,2,2,2,2,18,12],'K':[17,18,20,24,20,18,17],'L':[16,16,16,16,16,16,31],'M':[17,27,21,21,17,17,17],'N':[17,25,21,19,17,17,17],'O':[14,17,17,17,17,17,14],'P':[30,17,17,30,16,16,16],'Q':[14,17,17,17,21,18,13],'R':[30,17,17,30,20,18,17],'S':[15,16,16,14,1,1,30],'T':[31,4,4,4,4,4,4],'U':[17,17,17,17,17,17,14],'V':[17,17,17,17,17,10,4],'W':[17,17,17,21,21,27,17],'X':[17,17,10,4,10,17,17],'Y':[17,17,10,4,4,4,4],'Z':[31,1,2,4,8,16,31]};
+
+// ---- one bit canvas -------------------------------------------------------
+class Mono {
+  constructor() { this.px = new Uint8Array(W * H); }
+  clear(v = 0) { this.px.fill(v); }
+  set(x, y, v = 1) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < W && y < H) this.px[y * W + x] = v; }
+  get(x, y) { return x >= 0 && y >= 0 && x < W && y < H ? this.px[y * W + x] : 0; }
+  flip(x, y) { if (x >= 0 && y >= 0 && x < W && y < H) this.px[y * W + x] ^= 1; }
+  fill(x, y, w, h, v) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.set(i, j, v); }
+  line(x0, y0, x1, y1, v = 1, pat = 0xFF) {
+    const c = clipLine(x0, y0, x1, y1); if (!c) return;
+    [x0, y0, x1, y1] = c.map(Math.round);
+    const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+    let err = dx + dy, step = 0;
+    for (;;) {
+      if (pat & (1 << (step++ & 7))) this.set(x0, y0, v);
+      if (x0 === x1 && y0 === y1) break;
+      const e2 = 2 * err;
+      if (e2 >= dy) { err += dy; x0 += sx; }
+      if (e2 <= dx) { err += dx; y0 += sy; }
+    }
+  }
+  text(s, x, y, v = 1) {
+    for (const ch of s) { const g = FONT[ch]; if (g) for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (g[r] & (16 >> c)) this.set(x + c, y + r, v); x += 6; }
+  }
+  label(s, x, y) { const w = s.length * 6 - 1; this.fill(x - 1, y - 1, w + 2, 9, 0); this.text(s, x, y); }
+  labelC(s, y) { this.label(s, Math.floor((W - (s.length * 6 - 1)) / 2), y); }
+  blit(ctx) {
+    const img = ctx.createImageData(W, H);
+    for (let i = 0; i < W * H; i++) { const v = this.px[i] ? 255 : 0; img.data.set([v, v, v, 255], i * 4); }
+    ctx.putImageData(img, 0, 0);
+  }
+}
+function clipLine(x0, y0, x1, y1) {
+  let t0 = 0, t1 = 1; const dx = x1 - x0, dy = y1 - y0;
+  const edges = [[-dx, x0], [dx, W - 1 - x0], [-dy, y0], [dy, H - 1 - y0]];
+  for (const [p, q] of edges) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const r = q / p;
+    if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+  }
+  return [x0 + t0 * dx, y0 + t0 * dy, x0 + t1 * dx, y0 + t1 * dy];
+}
+
+// ---- vectors and attitude ---------------------------------------------------
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const norm = a => mul(a, 1 / (len(a) || 1));
+const wrap = a => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const clamp = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
+function basis(o) {
+  const sh = Math.sin(o.h), ch = Math.cos(o.h), sp = Math.sin(o.p), cp = Math.cos(o.p), sr = Math.sin(o.r), cr = Math.cos(o.r);
+  const f = [cp * sh, sp, cp * ch], r0 = [ch, 0, -sh], u0 = [-sp * sh, cp, -sp * ch];
+  return { f, r: [0, 1, 2].map(i => cr * r0[i] - sr * u0[i]), u: [0, 1, 2].map(i => sr * r0[i] + cr * u0[i]) };
+}
+function rng(seed) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
+
+// ---- rules ----------------------------------------------------------------
+const DT = 0.01, SPEED = 70, BULLET = 420, GUN_GAP = 0.07, HIT_R = 12, MISSILE_SPEED = 130;
+const FIGHTER = { // nose along +z, metres, drawn about three times life size so it reads
+  v: [[0,0,7],[0,0,-6],[-8,0,-1],[8,0,-1],[0,0,2],[0,0,-2],[0,3.5,-6],[0,0,-4],[-3,0,-5.5],[3,0,-5.5]],
+  e: [[0,1],[4,2],[2,5],[4,3],[3,5],[1,6],[6,7],[8,9]],
+};
+
+function fly(o, pull, bank, dt) {
+  // pull: -1..1 (stick back is +1), bank: -1..1 roll command, 0 auto levels
+  if (bank) o.r = clamp(o.r + bank * 200 * DEG * dt, -80 * DEG, 80 * DEG);
+  else o.r -= Math.sign(o.r) * Math.min(Math.abs(o.r), 90 * DEG * dt);
+  const rate = 55 * DEG * pull * dt;
+  o.p = clamp(o.p + rate * Math.cos(o.r), -75 * DEG, 75 * DEG);
+  o.h = wrap(o.h + rate * Math.sin(o.r) + 0.9 * Math.sin(o.r) * dt);
+}
+function step(o, speed, dt) { const f = basis(o).f; o.pos = add(o.pos, mul(f, speed * dt)); }
+
+function newWorld(seed) {
+  return { phase: "title", t: 0, clock: 0, rnd: rng(seed), wave: 0, score: 0, best: 0,
+    me: { pos: [0, 300, 0], h: 0, p: 0, r: 0, hull: 3, missiles: 2, gun: 0, hurt: 0, alive: true },
+    foes: [], bullets: [], missiles: [], debris: [], lock: null, lockT: 0, banner: 0, flash: 0, end: "" };
+}
+function spawnWave(w) {
+  w.wave++; w.banner = 1.6;
+  const n = Math.min(w.wave, 3);
+  for (let i = 0; i < n; i++) {
+    const bearing = w.me.h + (w.rnd() - 0.5) * 140 * DEG, d = 650 + w.rnd() * 250;
+    w.foes.push({ pos: [w.me.pos[0] + Math.sin(bearing) * d, clamp(w.me.pos[1] + (w.rnd() - 0.5) * 160, 120, 600), w.me.pos[2] + Math.cos(bearing) * d],
+      h: wrap(bearing + Math.PI + (w.rnd() - 0.5)), p: 0, r: 0, hp: 4, gun: 1 + w.rnd(), breakT: 0, breakH: 0,
+      speed: Math.min(60 + 4 * w.wave, 78), aim: Math.max(8 - w.wave, 4) * DEG });
+  }
+}
+function start(w) {
+  const best = Math.max(w.best, w.score);
+  Object.assign(w, newWorld(Math.floor(w.rnd() * 1e9)), { best, phase: "fight" });
+  spawnWave(w);
+}
+function boom(w, pos, n = 10) {
+  for (let i = 0; i < n; i++) {
+    const v = norm([w.rnd() - 0.5, w.rnd() - 0.5, w.rnd() - 0.5]);
+    w.debris.push({ pos: pos.slice(), vel: mul(v, 20 + w.rnd() * 30), life: 0.7 + w.rnd() * 0.5 });
+  }
+  w.debris.push({ pos: pos.slice(), ring: true, life: 0.5, age: 0 });
+}
+function kill(w, f) { boom(w, f.pos); w.foes.splice(w.foes.indexOf(f), 1); if (w.phase === "fight") w.score++; }
+function hurt(w) {
+  const me = w.me; if (me.hurt > 0 || w.phase !== "fight") return;
+  me.hull--; me.hurt = 0.6; w.flash = 0.06;
+  if (me.hull <= 0) { boom(w, add(me.pos, mul(basis(me).f, 12)), 16); over(w, "SHOT DOWN"); }
+}
+function over(w, why) { w.phase = "over"; w.end = why; w.t = 0; w.best = Math.max(w.best, w.score); }
+
+function tick(w, inp) {
+  w.clock += DT; w.t += DT;
+  const me = w.me, B = basis(me);
+  if (w.phase === "title") {
+    fly(me, 0, me.r > -25 * DEG ? -0.3 : 0, DT); step(me, SPEED, DT);
+    if (!w.foes.length) { w.wave = 2; spawnWave(w); w.wave = 0; w.banner = 0; }
+    if (inp.any) start(w);
+  } else if (w.phase === "fight") {
+    fly(me, (inp.down ? 1 : 0) - (inp.up ? 1 : 0), (inp.right ? 1 : 0) - (inp.left ? 1 : 0), DT);
+    step(me, SPEED, DT);
+    if (me.pos[1] > 900) { me.pos[1] = 900; me.p = Math.min(me.p, 0); }
+    if (me.pos[1] <= 0) { me.pos[1] = 0; boom(w, add(me.pos, mul(B.f, 15)), 16); over(w, "CRASH"); }
+    me.hurt -= DT; w.banner -= DT;
+    me.gun -= DT;
+    if (inp.a && me.gun <= 0) {
+      me.gun = GUN_GAP;
+      const side = (Math.floor(w.clock / GUN_GAP) & 1) ? 1.5 : -1.5;
+      w.bullets.push({ pos: add(add(me.pos, mul(B.r, side)), mul(B.u, -1)), vel: add(mul(B.f, SPEED + BULLET), mul(B.u, 0)), life: 1.1, mine: true });
+    }
+    updateLock(w, B);
+    if (inp.bPressed && w.lock && w.lockT >= 0.8 && me.missiles > 0) {
+      me.missiles--;
+      w.missiles.push({ pos: add(me.pos, mul(B.u, -2)), vel: mul(B.f, SPEED + 20), target: w.lock, life: 6, trail: [] });
+      w.lockT = 0;
+    }
+  } else if (w.phase === "over") {
+    if (w.t > 1 && inp.any) start(w);
+  }
+
+  for (const f of w.foes.slice()) foeTick(w, f);
+  for (const b of w.bullets) {
+    const from = b.pos; b.pos = add(b.pos, mul(b.vel, DT)); b.life -= DT;
+    if (b.mine) {
+      for (const f of w.foes) if (segHit(from, b.pos, f.pos, HIT_R)) { b.life = 0; if (--f.hp <= 0) kill(w, f); break; }
+    } else if (w.phase === "fight" && segHit(from, b.pos, me.pos, 5)) { b.life = 0; hurt(w); }
+  }
+  w.bullets = w.bullets.filter(b => b.life > 0);
+  for (const m of w.missiles) {
+    m.life -= DT;
+    if (w.foes.includes(m.target)) {
+      const want = norm(sub(m.target.pos, m.pos)), have = norm(m.vel);
+      const turn = Math.min(1, 2.2 * DT / (Math.acos(clamp(dot(want, have), -1, 1)) || 1));
+      m.vel = mul(norm(add(have, mul(sub(want, have), turn))), Math.min(len(m.vel) + 120 * DT, MISSILE_SPEED + SPEED));
+      if (len(sub(m.target.pos, m.pos)) < 10) { kill(w, m.target); m.life = 0; }
+    }
+    if ((w.clock * 100 | 0) % 6 === 0) { m.trail.push(m.pos.slice()); if (m.trail.length > 8) m.trail.shift(); }
+    m.pos = add(m.pos, mul(m.vel, DT));
+    if (m.pos[1] < 0) m.life = 0;
+  }
+  w.missiles = w.missiles.filter(m => m.life > 0);
+  for (const d of w.debris) { d.life -= DT; if (d.ring) d.age += DT; else { d.pos = add(d.pos, mul(d.vel, DT)); d.vel[1] -= 9.8 * DT; } }
+  w.debris = w.debris.filter(d => d.life > 0);
+  w.flash -= DT;
+  if (w.phase === "fight" && !w.foes.length && !w.missiles.length) {
+    me.hull = Math.min(3, me.hull + 1); me.missiles = 2; spawnWave(w);
+  }
+}
+function segHit(a, b, c, r) {
+  const ab = sub(b, a), t = clamp(dot(sub(c, a), ab) / (dot(ab, ab) || 1), 0, 1);
+  return len(sub(add(a, mul(ab, t)), c)) < r;
+}
+function foeTick(w, f) {
+  const me = w.me, to = sub(me.pos, f.pos), d = len(to);
+  // Lead the target by its flight time at bullet speed.
+  const lead = add(me.pos, mul(basis(me).f, SPEED * d / BULLET));
+  let aim = sub(lead, f.pos);
+  if (w.phase !== "fight") aim = sub(add(me.pos, [Math.sin(w.clock * 0.3 + f.hp) * 300, 0, Math.cos(w.clock * 0.3) * 300]), f.pos);
+  let wantH = Math.atan2(aim[0], aim[2]), wantP = Math.atan2(aim[1], Math.hypot(aim[0], aim[2]));
+  f.breakT -= DT;
+  if (d < 70 && f.breakT <= 0) { f.breakT = 2.2; f.breakH = wrap(f.h + (w.rnd() < 0.5 ? 1 : -1) * 2); }
+  if (f.breakT > 0) { wantH = f.breakH; wantP = 0.25; }
+  if (f.pos[1] < 100) wantP = 0.4;
+  const errH = wrap(wantH - f.h);
+  const wantR = clamp(errH * 2.5, -70 * DEG, 70 * DEG);
+  f.r += clamp(wantR - f.r, -150 * DEG * DT, 150 * DEG * DT);
+  f.h = wrap(f.h + 0.9 * Math.sin(f.r) * DT);
+  f.p += clamp(wantP - f.p, -35 * DEG * DT, 35 * DEG * DT);
+  f.p = clamp(f.p, -60 * DEG, 60 * DEG);
+  step(f, f.speed, DT);
+  if (f.pos[1] < 0) { kill(w, f); return; }
+  f.gun -= DT;
+  const fb = basis(f);
+  const onMe = dot(fb.f, norm(to)) > Math.cos(f.aim) && d < 320;
+  f.threat = onMe;
+  if (onMe && f.gun <= 0 && w.phase === "fight") {
+    f.gun = 0.12; f.burst = (f.burst || 0) + 1;
+    if (f.burst >= 6) { f.burst = 0; f.gun = 1.4; }
+    const spread = [(w.rnd() - 0.5) * 6, (w.rnd() - 0.5) * 6, 0];
+    w.bullets.push({ pos: f.pos.slice(), vel: mul(norm(add(sub(lead, f.pos), spread)), f.speed + BULLET), life: 1.2, mine: false });
+  }
+}
+function updateLock(w, B) {
+  let best = null, bestR = 11;
+  for (const f of w.foes) {
+    const s = toScreen(camOf(w.me), f.pos); if (!s || s.z > 700) continue;
+    const r = Math.hypot(s.x - 35.5, s.y - 19.5);
+    if (r < bestR) { bestR = r; best = f; }
+  }
+  if (best && best === w.lock) w.lockT += DT;
+  else { w.lock = best; w.lockT = 0; }
+}
+
+// ---- picture ----------------------------------------------------------------
+function camOf(o) { const b = basis(o); return { pos: add(o.pos, [0, 1.5, 0]), ...b }; }
+function toCam(c, p) { const d = sub(p, c.pos); return [dot(d, c.r), dot(d, c.u), dot(d, c.f)]; }
+function proj(q) { return { x: 35.5 + FOCAL * q[0] / q[2], y: 19.5 - FOCAL * q[1] / q[2], z: q[2] }; }
+function toScreen(c, p) { const q = toCam(c, p); return q[2] > NEAR ? proj(q) : null; }
+function seg(g, c, a, b, v = 1, pat = 0xFF) {
+  let p = toCam(c, a), q = toCam(c, b);
+  if (p[2] < NEAR && q[2] < NEAR) return;
+  if (p[2] < NEAR) p = add(p, mul(sub(q, p), (NEAR - p[2]) / (q[2] - p[2])));
+  if (q[2] < NEAR) q = add(q, mul(sub(p, q), (NEAR - q[2]) / (p[2] - q[2])));
+  const s = proj(p), t = proj(q); g.line(s.x - 0.5, s.y - 0.5, t.x - 0.5, t.y - 0.5, v, pat);
+}
+function ground(g, c) {
+  // The horizon, then fields marked by posts: one dot every 60 m, anchored to
+  // the world so they stream past, thinned with distance so the far ground
+  // does not turn into a solid band.
+  const sky = new Uint8Array(W * H);
+  for (let v = 0; v < H; v++) for (let u = 0; u < W; u++) {
+    const d = add(add(mul(c.r, (u + 0.5 - 35.5) / FOCAL), mul(c.u, (19.5 - v - 0.5) / FOCAL)), c.f);
+    sky[v * W + u] = d[1] >= 0 ? 1 : 0;
+  }
+  for (let v = 0; v < H - 1; v++) for (let u = 0; u < W; u++) if (sky[v * W + u] !== sky[(v + 1) * W + u]) g.set(u, sky[v * W + u] ? v + 1 : v);
+  for (let v = 0; v < H; v++) for (let u = 0; u < W - 1; u++) if (sky[v * W + u] !== sky[v * W + u + 1]) g.set(sky[v * W + u] ? u + 1 : u, v);
+  const S = 60, R = 1100, gx0 = Math.round(c.pos[0] / S), gz0 = Math.round(c.pos[2] / S), n = Math.ceil(R / S);
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const gx = gx0 + i, gz = gz0 + j, d = Math.hypot(gx * S - c.pos[0], c.pos[1], gz * S - c.pos[2]);
+    if (d > R) continue;
+    if (d > 500 && ((gx | gz) & 1)) continue;
+    if (d > 800 && ((gx | gz) & 2)) continue;
+    const s = toScreen(c, [gx * S, 0, gz * S]); if (s) g.set(Math.floor(s.x), Math.floor(s.y));
+  }
+}
+function drawFighter(g, c, f) {
+  const b = basis(f), k = 1.6, pts = FIGHTER.v.map(m => add(f.pos, add(add(mul(b.r, k * m[0]), mul(b.u, k * m[1])), mul(b.f, k * m[2]))));
+  const s = toScreen(c, f.pos); if (!s) return;
+  if (FOCAL * 26 / s.z < 5) { // too small for lines: a block
+    g.fill(Math.round(s.x) - 2, Math.round(s.y) - 2, 4, 4, 0); g.fill(Math.round(s.x) - 1, Math.round(s.y) - 1, 2, 2, 1); return;
+  }
+  for (const [i, j] of FIGHTER.e) seg(g, c, pts[i], pts[j], 1);
+}
+function render(w, g) {
+  const c = camOf(w.me);
+  g.clear(0);
+  ground(g, c);
+  for (const f of w.foes) drawFighter(g, c, f);
+  for (const b of w.bullets) seg(g, c, b.pos, sub(b.pos, mul(norm(b.vel), b.mine ? 10 : 8)), 1, b.mine ? 0xFF : 0x33);
+  for (const m of w.missiles) {
+    for (let i = 1; i < m.trail.length; i++) seg(g, c, m.trail[i - 1], m.trail[i], 1, 0x11);
+    const s = toScreen(c, m.pos); if (s) g.fill(Math.round(s.x - 1), Math.round(s.y - 1), 2, 2, 1);
+  }
+  for (const d of w.debris) {
+    if (d.ring) {
+      const s = toScreen(c, d.pos); if (!s) continue;
+      const r = FOCAL * (4 + d.age * 40) / s.z;
+      for (let a = 0; a < 16; a++) g.set(Math.round(s.x + Math.cos(a / 16 * 2 * Math.PI) * r), Math.round(s.y + Math.sin(a / 16 * 2 * Math.PI) * r));
+    } else seg(g, c, d.pos, sub(d.pos, mul(d.vel, 0.06)));
+  }
+
+  if (w.phase === "title") {
+    g.labelC("SKYLARK", 8);
+    if (w.best > 0) g.labelC(String(w.best), 24);
+  } else if (w.phase === "fight") {
+    for (const [x, y] of [[31,19],[32,19],[31,20],[32,20],[39,19],[40,19],[39,20],[40,20],[35,15],[36,15],[35,16],[36,16],[35,23],[36,23],[35,24],[36,24]]) g.flip(x, y);
+    if (w.lock) {
+      const s = toScreen(c, w.lock.pos);
+      const locked = w.lockT >= 0.8;
+      if (s && (locked || (w.clock * 12 | 0) & 1)) {
+        const x = Math.round(s.x), y = Math.round(s.y), k = locked ? 6 : 7 + Math.round((0.8 - w.lockT) * 6);
+        for (const [sx, sy] of [[-1,-1],[1,-1],[-1,1],[1,1]]) for (let i = 0; i < 3; i++) { g.flip(x + sx * k - sx * i, y + sy * k); g.flip(x + sx * k, y + sy * k - sy * i - sy); }
+      }
+      if (locked && w.me.missiles > 0) g.labelC("LOCK", 32);
+    }
+    for (const f of w.foes) pointer(g, c, f, w.clock);
+    g.label(String(w.score), 2, 1);
+    g.fill(W - 13, 0, 13, 5, 0);
+    for (let i = 0; i < 3; i++) (i < w.me.hull ? g.fill(W - 4 - i * 4, 1, 3, 3, 1) : g.fill(W - 4 - i * 4, 3, 3, 1, 1));
+    if (w.me.missiles) { g.fill(0, H - 6, 3 * w.me.missiles + 2, 6, 0); for (let i = 0; i < w.me.missiles; i++) g.fill(1 + i * 3, H - 5, 2, 4, 1); }
+    if (w.banner > 0) g.labelC("WAVE " + w.wave, 8);
+  } else {
+    g.labelC(w.end, 8);
+    g.labelC(String(w.score), 24);
+  }
+  if (w.flash > 0) for (let i = 0; i < W * H; i++) g.px[i] ^= 1;
+}
+function pointer(g, c, f, clock) {
+  const q = toCam(c, f.pos);
+  if (q[2] > NEAR) { const s = proj(q); if (s.x >= 0 && s.x < W && s.y >= 0 && s.y < H) return; }
+  if (((clock * (f.threat ? 14 : 4)) | 0) & 1) return;
+  let dx = q[0], dy = -q[1]; if (!dx && !dy) dy = 1;
+  let px, py;
+  if (Math.abs(dx) * 16 > Math.abs(dy) * 31) { px = Math.sign(dx) * 31; py = dy * 31 / Math.abs(dx); }
+  else { py = Math.sign(dy) * 16; px = dx * 16 / Math.abs(dy); }
+  const x = 35 + Math.round(px), y = 19 + Math.round(py);
+  g.fill(x - 2, y - 2, 5, 5, 0); g.fill(x - 1, y - 1, 3, 3, 1);
+}
+
+// ---- live -------------------------------------------------------------------
+const live = document.getElementById("live").getContext("2d");
+const held = {}; let bPrev = false, anyPrev = false;
+const keymap = { ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", KeyZ: "a", KeyX: "b" };
+addEventListener("keydown", e => { const k = keymap[e.code]; if (k) { held[k] = true; e.preventDefault(); } });
+addEventListener("keyup", e => { const k = keymap[e.code]; if (k) held[k] = false; });
+for (const b of document.querySelectorAll("#pad button")) {
+  const k = b.dataset.k, on = v => e => { held[k] = v; b.classList.toggle("on", v); e.preventDefault(); };
+  b.addEventListener("pointerdown", on(true)); b.addEventListener("pointerup", on(false));
+  b.addEventListener("pointerleave", on(false)); b.addEventListener("pointercancel", on(false));
+}
+const world = newWorld(Date.now() & 0xffffff), screen = new Mono();
+let last = performance.now(), acc = 0;
+function frame(now) {
+  acc = Math.min(acc + (now - last) / 1000, 0.1); last = now;
+  while (acc >= DT) {
+    const any = !!(held.up || held.down || held.left || held.right || held.a || held.b);
+    tick(world, { ...held, bPressed: held.b && !bPrev, any: any && !anyPrev });
+    bPrev = !!held.b; anyPrev = any; acc -= DT;
+  }
+  render(world, screen); screen.blit(live);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---- frames -----------------------------------------------------------------
+function still(title, caption, setup) {
+  const w = newWorld(7); setup(w);
+  const g = new Mono(); render(w, g);
+  const fig = document.createElement("figure"), cv = document.createElement("canvas");
+  cv.width = W; cv.height = H; g.blit(cv.getContext("2d"));
+  fig.append(cv); const fc = document.createElement("figcaption"); fc.innerHTML = "<b>" + title + "</b>" + caption; fig.append(fc);
+  document.getElementById("frames").append(fig);
+}
+const foe = (x, y, z, h, p = 0, r = 0) => ({ pos: [x, y, z], h, p, r, hp: 4, gun: 1, breakT: 0, speed: 64, aim: 6 * DEG });
+still("Title", "Any button starts. The best score sits under the name.", w => { w.best = 12; w.foes.push(foe(-30, 310, 160, 1.2, 0, 0.6), foe(60, 340, 420, -2, 0, -0.4)); w.me.p = -0.05; });
+still("Acquiring", "A fighter near the reticle: the box blinks and closes in.", w => { w.phase = "fight"; w.score = 3; w.me.r = 0.3; w.foes.push(foe(6, 304, 110, 0.4, 0.05, 0.5)); w.lock = w.foes[0]; w.lockT = 0.3; w.clock = 0; });
+still("Locked", "The box goes solid and LOCK shows while a missile is left.", w => { w.phase = "fight"; w.score = 3; w.me.missiles = 1; w.foes.push(foe(5, 306, 150, -0.2, 0, -0.7)); w.lock = w.foes[0]; w.lockT = 1; });
+still("Guns", "Tracers from both wings. Four hits bring a fighter down.", w => { w.phase = "fight"; w.score = 5; w.me.hull = 2; w.me.p = 0.05; w.foes.push(foe(-4, 309, 70, 0.9, 0.1, 0.9)); const b = basis(w.me);
+  for (let i = 0; i < 4; i++) w.bullets.push({ pos: add(add(w.me.pos, mul(b.f, 15 + i * 14)), mul(b.r, i & 1 ? 1.5 : -1.5)), vel: mul(b.f, 490), life: 1, mine: true }); });
+still("Splash", "Debris and a ring where it was.", w => { w.phase = "fight"; w.score = 6; w.me.r = -0.25; const p = [5, 300, 80]; w.rnd = rng(3); boom(w, p); for (const d of w.debris) if (!d.ring) d.pos = add(d.pos, mul(d.vel, 0.25)); else d.age = 0.15; w.foes.push(foe(-300, 330, 500, 2.5)); });
+still("On your six", "Nobody on screen. The pip blinks fast: that fighter has you in its sights.", w => { w.phase = "fight"; w.score = 6; w.me.hull = 1; w.me.missiles = 0; w.foes.push(Object.assign(foe(-40, 300, -150, 0.2), { threat: true })); w.clock = 0.02; });
+still("Wave", "A new wave flies in from ahead. Hull and missiles top up.", w => { w.phase = "fight"; w.wave = 3; w.score = 3; w.banner = 1; w.foes.push(foe(-120, 330, 700, 3.0), foe(80, 280, 800, 3.2), foe(250, 350, 650, 2.8)); });
+still("Shot down", "Any button after a moment flies again.", w => { w.phase = "over"; w.end = "SHOT DOWN"; w.score = 9; w.me.p = -0.6; w.me.r = 1.1; });
+</script>
+</body>
+</html>

@@ -65,6 +65,18 @@ class Card:
         return ("uf2-tufty/%s.uf2" % self.game.slug
                 if os.path.isfile(candidate) else None)
 
+    @property
+    def thumby_uf2_href(self):
+        """The Thumby build, for the games that have one.
+
+        Same existence test as the other two. Only games that opt in with
+        `thumby: true` are built for the Thumby at all, so most cards never
+        have this file and never get this button."""
+        candidate = os.path.join(self.site_dir, "uf2-thumby",
+                                 "%s.uf2" % self.game.slug)
+        return ("uf2-thumby/%s.uf2" % self.game.slug
+                if os.path.isfile(candidate) else None)
+
     def render_screen(self):
         thumb = self.thumbnail_href
         if thumb:
@@ -102,17 +114,19 @@ class Card:
         #
         # A device only game spells `.uf2` out on both, since it has no Play
         # button to make the row obviously a set of downloads.
-        uf2 = self.uf2_href
-        tufty = self.tufty_uf2_href
-        if uf2 and tufty:
+        boards = [(label, href) for label, href in (
+            ("Pico", self.uf2_href),
+            ("Tufty", self.tufty_uf2_href),
+            ("Thumby", self.thumby_uf2_href)) if href]
+        if len(boards) > 1:
             suffix = "" if actions else " .uf2"
-            for label, href in (("Pico", uf2), ("Tufty", tufty)):
+            for label, href in boards:
                 actions.append(
                     '<a class="btn small" href="%s%s" download>%s%s</a>'
                     % (base, escape(href), label, suffix))
-        elif uf2 or tufty:
+        elif boards:
             actions.append('<a class="btn" href="%s%s" download>.uf2</a>'
-                           % (base, escape(uf2 or tufty)))
+                           % (base, escape(boards[0][1])))
         if not actions:
             return ('<div class="actions">'
                     '<span class="btn" aria-disabled="true">building</span>'
@@ -185,8 +199,20 @@ def count_mockups(site_dir):
                if os.path.isfile(os.path.join(root, entry, "index.html")))
 
 
+# The Thumby uploaders the publish job puts in apps/, by the file each one
+# ships as. Offered only when the file is actually on the site, like every
+# other download here.
+THUMBY_APPS = (("Android", "thumby-uploader.apk"),
+               ("Windows", "ThumbyUploader.exe"))
+
+
+def find_apps(site_dir):
+    return [(label, "apps/%s" % name) for label, name in THUMBY_APPS
+            if os.path.isfile(os.path.join(site_dir, "apps", name))]
+
+
 def render_page(cards, repo, generated_at, title, active_cards=None,
-                mockups=0):
+                mockups=0, apps=()):
     if active_cards is None:
         active_cards = cards
         archived_cards = []
@@ -226,6 +252,12 @@ def render_page(cards, repo, generated_at, title, active_cards=None,
 
     repo_url = "https://github.com/%s" % repo if repo else "#"
 
+    apps_line = ""
+    if apps:
+        apps_line = ("\n    <span>Thumby uploader: %s</span>" % " &middot; ".join(
+            '<a href="%s" download>%s</a>' % (escape(href), escape(label))
+            for label, href in apps))
+
     return """<!doctype html>
 <html lang="en">
 <head>
@@ -250,6 +282,7 @@ def render_page(cards, repo, generated_at, title, active_cards=None,
   <footer class="shelf-footer">
     <span>PicoSystem: hold <kbd>X</kbd>, press power, drop the file on <kbd>RPI-RP2</kbd>.</span>
     <span>Tufty: hold <kbd>BOOT</kbd>, tap <kbd>RESET</kbd>, drop it on <kbd>RP2350</kbd>. <a href="https://github.com/pimoroni/tufty2350/releases/latest">Back to badge OS</a></span>
+    <span>Thumby: hold <kbd>down</kbd>, switch on, drop it on <kbd>RPI-RP2</kbd>.</span>%(apps_line)s
     <span><a href="%(repo_url)s">Source</a></span>
     <span>Built %(generated_at)s</span>
   </footer>
@@ -279,6 +312,7 @@ def render_page(cards, repo, generated_at, title, active_cards=None,
         "shelf": shelf,
         "archived_section": archived_section,
         "stats": stats,
+        "apps_line": apps_line,
         "repo_url": escape(repo_url),
         "generated_at": escape(generated_at),
         "title": escape(title),
@@ -374,7 +408,8 @@ def main(argv):
         title = args.title or (args.repo.split("/")[-1].replace("-", " ")
                                if args.repo else "games")
         handle.write(render_page(cards, args.repo, args.timestamp, title,
-                                 active_cards, count_mockups(args.site)))
+                                 active_cards, count_mockups(args.site),
+                                 find_apps(args.site)))
 
     # The archive is its own page so the front page can stay a shelf of what
     # is live. Written under archived/ rather than as archived.html so the

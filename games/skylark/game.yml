@@ -1,0 +1,25 @@
+# Gallery and build metadata. See games/README.md for every field.
+
+slug: skylark
+title: Skylark
+blurb: A one bit flight sim, built for the Thumby's 72x40 screen.
+target: skylark
+sdk: 32blit
+web: true
+# Also built as a Thumby .uf2 from the same sources: see add_thumby_game in
+# CMakeLists.txt. This flag is what CI and the gallery read.
+thumby: true
+
+objective: "Take off, fly the six gates in order, then land back on the strip and roll to a stop. The next gate is drawn solid and the rest dotted, and a blinking pip on the edge of the screen points the way when it is out of view. Each gate scores a point and each landing five more. Every lap lays a new course with smaller gates. Touch the ground anywhere but the strip, or too fast, too steep or banked, and the flight is over."
+
+rules:
+  - "Taking off: hold A for throttle and keep straight down the strip. Past rotate speed, down lifts the nose."
+  - "Landing: line up, throttle back, keep the wings level and the nose only gently down. The left bar is throttle, the right is altitude."
+
+controls:
+  - "down: nose up, the stick pulled back as in any flight sim"
+  - "up: nose down"
+  - "left: bank left, which turns you left; steers on the ground"
+  - "right: bank right, which turns you right; steers on the ground"
+  - "A: more throttle"
+  - "B: less throttle, and the brakes on the ground"

@@ -1,5 +1,6 @@
-# add_picosystem_game(<name> SOURCES ... [MODELS ...] [TEXTURES ...]
-#                     [SPRITES ...] [ASSETS <file>] [DEFINES ...])
+# add_picosystem_game(<name> SOURCES ... [MODELS ...] [WIRES ...]
+#                     [TEXTURES ...] [SPRITES ...] [ASSETS <file>]
+#                     [DEFINES ...])
 #
 # Registers one game. This is the only thing a game's CMakeLists.txt needs to
 # call: adding a game must never require editing the top level build, the
@@ -20,6 +21,7 @@ include_guard(GLOBAL)
 
 include(${CMAKE_CURRENT_LIST_DIR}/python.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/obj_model.cmake)
+include(${CMAKE_CURRENT_LIST_DIR}/wire_model.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/texture.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/game_meta.cmake)
 
@@ -50,7 +52,7 @@ foreach(required ${PICO_WEB_SHELL} ${PICO_GEN_SHELL} ${PICO_STANDALONE_MAIN})
 endforeach()
 
 function(add_picosystem_game NAME)
-    cmake_parse_arguments(GAME "" "ASSETS" "SOURCES;MODELS;TEXTURES;SPRITES;DEFINES" ${ARGN})
+    cmake_parse_arguments(GAME "" "ASSETS" "SOURCES;MODELS;WIRES;TEXTURES;SPRITES;DEFINES" ${ARGN})
 
     if(NOT GAME_SOURCES)
         message(FATAL_ERROR "add_picosystem_game(${NAME}): SOURCES is required")
@@ -70,6 +72,11 @@ function(add_picosystem_game NAME)
 
     foreach(model ${GAME_MODELS})
         add_obj_model(${NAME} ${model} generated_sources)
+    endforeach()
+
+    # Wireframes, for mono games: see cmake/wire_model.cmake.
+    foreach(model ${GAME_WIRES})
+        add_wire_model(${NAME} ${model} generated_sources)
     endforeach()
 
     # A console build: no executable of our own, no metadata block, no web

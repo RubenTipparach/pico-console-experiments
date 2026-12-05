@@ -116,6 +116,8 @@ jobs:
           python3 tools/tests/test_picomon_trees.py
           python3 tools/tests/test_trackshape.py
           python3 tools/tests/test_objmesh.py
+          python3 tools/tests/test_obj2wire.py
+          python3 tools/tests/test_thumby_games.py
 
   # Reads build.yaml and turns it into the build matrix. Every enabled game is
   # built, every run: what gets built is a decision written down in the repo,
@@ -163,7 +165,13 @@ jobs:
     # guard is mandatory. It is a separate boolean rather than a comparison
     # against '[]' because that string coercion is not reliable.
     if: needs.detect.outputs.has_work == 'true'
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest. latest moved to 26.04 and GCC 15, and the
+    # host tools pico-sdk 2.0.0 builds for itself (pioasm, picotool) do not
+    # compile there: their headers lean on <cstdint> arriving transitively,
+    # which GCC 15 no longer does, so every game failed in the PicoSystem
+    # step before any of its own code was reached. Move this when the SDK
+    # pair moves.
+    runs-on: ubuntu-24.04
     # A leg was about three minutes warm and about six cold, since the
     # emscripten half deliberately never caches. It now compiles each game a
     # third time, for the Tufty, so budget for roughly half again on top. 35
@@ -181,7 +189,10 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cmake ninja-build ccache python3 python3-pip \
             gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
-          pip3 install --user 32blit
+          # bitstring 5 dropped ConstBitStream, which the 32blit tool still
+          # imports, so an unpinned install breaks every configure with
+          # "32Blit tools not found!". Pinned until the tool catches up.
+          pip3 install --user 32blit "bitstring<5"
 
       - name: Cache SDKs
         id: sdk-cache
@@ -329,6 +340,30 @@ jobs:
           python3 tools/game_meta.py extract --uf2 "$(find build.tufty -name "$TARGET.uf2" -print -quit)"
           ccache --show-stats
 
+      # The Thumby, for the games that opt in with `thumby: true`. Not a
+      # 32blit board, so this configures the repo in its PSE_THUMBY mode
+      # against the Pico SDK directly, with the same SDK checkout the
+      # PicoSystem build uses: add_picosystem_game is a no-op here and
+      # add_thumby_game makes the .uf2. pico-sdk 2.x fetches and builds its
+      # own picotool at configure time, which is the slow part of this step.
+      - name: Build the .uf2 for Thumby
+        if: matrix.thumby
+        env:
+          GAME: ${{ matrix.slug }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          cmake -S . -B build.thumby -G Ninja \
+            -DPSE_THUMBY=ON \
+            -DPICO_SDK_PATH="$GITHUB_WORKSPACE/../pico-sdk" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DPICO_ONLY_GAME="$GAME"
+          cmake --build build.thumby --parallel
+          ls -l "$(find build.thumby -name "$TARGET.uf2" -print -quit)"
+          ccache --show-stats
+
       - name: Build for the browser
         if: matrix.web
         env:
@@ -352,9 +387,10 @@ jobs:
           GAME: ${{ matrix.slug }}
           TARGET: ${{ matrix.target }}
           WANTS_WEB: ${{ matrix.web }}
+          WANTS_THUMBY: ${{ matrix.thumby }}
         run: |
           set -euo pipefail
-          mkdir -p "out/web/$GAME" out/uf2 out/uf2-tufty
+          mkdir -p "out/web/$GAME" out/uf2 out/uf2-tufty out/uf2-thumby
 
           uf2=$(find build.pico -name "$TARGET.uf2" -print -quit)
           if [ -z "$uf2" ]; then
@@ -369,6 +405,15 @@ jobs:
             exit 1
           fi
           cp "$tufty" "out/uf2-tufty/$GAME.uf2"
+
+          if [ "$WANTS_THUMBY" = "true" ]; then
+            thumby=$(find build.thumby -name "$TARGET.uf2" -print -quit)
+            if [ -z "$thumby" ]; then
+              echo "::error::no Thumby .uf2 produced for $GAME"
+              exit 1
+            fi
+            cp "$thumby" "out/uf2-thumby/$GAME.uf2"
+          fi
 
           if [ "$WANTS_WEB" = "true" ]; then
             # add_picosystem_game renames the Emscripten target to `index`,
@@ -391,8 +436,87 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  # The Thumby uploaders, built every run and published with the site at
+  # apps/, so the gallery can link a phone straight at the APK. They are
+  # tools rather than games, so they are not in build.yaml, and they are
+  # small enough that building them every time costs nothing a game run
+  # does not already spend waiting on the matrix.
+  android-app:
+    runs-on: ubuntu-latest
+    # A cold Gradle run with the Android plugin is a few minutes.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # The project carries no wrapper jar, so the version is pinned here.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      # The runner image ships the Android SDK and sets ANDROID_HOME, which
+      # is all the Android Gradle plugin needs to find it.
+      - name: Build the APK
+        working-directory: tools/thumby-android
+        run: gradle --no-daemon assembleRelease -PbuildVersion="${GITHUB_SHA::7}"
+
+      - name: Collect the APK
+        run: |
+          set -euo pipefail
+          mkdir -p out/apps
+          cp tools/thumby-android/app/build/outputs/apk/release/app-release.apk \
+            out/apps/thumby-uploader.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-android
+          path: out
+          retention-days: 7
+          if-no-files-found: error
+
+  windows-app:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # Framework dependent on purpose. Self contained, a WPF exe is tens of
+      # megabytes, and every one of those would be committed to the gh-pages
+      # state branch on every change. Windows offers the .NET 8 Desktop
+      # Runtime download the first time it is missing.
+      - name: Publish the exe
+        working-directory: tools/thumby-wpf
+        run: >
+          dotnet publish ThumbyUploader.csproj
+          -c Release
+          -r win-x64
+          --self-contained false
+          -o publish
+
+      - name: Collect the exe
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/apps
+          cp tools/thumby-wpf/publish/ThumbyUploader.exe out/apps/ThumbyUploader.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-windows
+          path: out
+          retention-days: 7
+          if-no-files-found: error
+
   publish:
-    needs: [engine-tests, detect, build]
+    needs: [engine-tests, detect, build, android-app, windows-app]
     # Building is publishing here: a run that gets this far deploys what it
     # built, plus whatever the state branch already carried for held games.
     #
@@ -414,6 +538,8 @@ jobs:
       ${{ !cancelled()
           && needs.engine-tests.result == 'success'
           && needs.detect.result == 'success'
+          && needs.android-app.result == 'success'
+          && needs.windows-app.result == 'success'
           && (needs.build.result == 'success'
               || (needs.build.result == 'skipped'
                   && needs.detect.outputs.has_work != 'true')) }}
@@ -441,7 +567,7 @@ jobs:
             git -C site checkout --orphan gh-pages
             git -C site rm -rf . >/dev/null 2>&1 || true
           fi
-          mkdir -p site/uf2 site/uf2-tufty site/thumbs
+          mkdir -p site/uf2 site/uf2-tufty site/uf2-thumby site/thumbs
 
       - uses: actions/download-artifact@v4
         with:
@@ -450,13 +576,30 @@ jobs:
           merge-multiple: true
         continue-on-error: true
 
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: app-*
+          path: incoming-apps
+          merge-multiple: true
+
+      # Replaced wholesale every run, never carried forward: an uploader is
+      # built every time, so whatever this run made is the current one.
+      - name: Publish the Thumby uploaders
+        env:
+          PREFIX: ${{ needs.detect.outputs.prefix }}
+        run: |
+          set -euo pipefail
+          mkdir -p "site/${PREFIX}apps"
+          rsync -a --checksum --delete incoming-apps/apps/ "site/${PREFIX}apps/"
+          ls -l "site/${PREFIX}apps"
+
       - name: Overlay the rebuilt games
         env:
           BUILT: ${{ needs.detect.outputs.built }}
           PREFIX: ${{ needs.detect.outputs.prefix }}
         run: |
           set -euo pipefail
-          mkdir -p "site/${PREFIX}uf2" "site/${PREFIX}uf2-tufty" "site/${PREFIX}thumbs"
+          mkdir -p "site/${PREFIX}uf2" "site/${PREFIX}uf2-tufty" "site/${PREFIX}uf2-thumby" "site/${PREFIX}thumbs"
           [ -d incoming ] || { echo "nothing rebuilt this run"; exit 0; }
 
           for slug in $(echo "$BUILT" | tr ',' ' '); do
@@ -508,6 +651,10 @@ jobs:
             # card with one button rather than a link to a 404.
             if [ -f "incoming/uf2-tufty/$slug.uf2" ]; then
               cp "incoming/uf2-tufty/$slug.uf2" "site/${PREFIX}uf2-tufty/$slug.uf2"
+            fi
+            # Only games with `thumby: true` ever have one.
+            if [ -f "incoming/uf2-thumby/$slug.uf2" ]; then
+              cp "incoming/uf2-thumby/$slug.uf2" "site/${PREFIX}uf2-thumby/$slug.uf2"
             fi
           done
 
@@ -735,7 +882,7 @@ jobs:
   # skipped matrix job never reports, which silently blocks branch protection if
   # `build` is the required check. Make this the required check instead.
   gate:
-    needs: [engine-tests, detect, build]
+    needs: [engine-tests, detect, build, android-app, windows-app]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     # Writes the run summary and nothing else.
@@ -751,3 +898,5 @@ jobs:
           if [ "${{ needs.engine-tests.result }}" != "success" ]; then exit 1; fi
           if [ "${{ needs.detect.result }}" != "success" ]; then exit 1; fi
           if [ "${{ needs.build.result }}" = "failure" ]; then exit 1; fi
+          if [ "${{ needs.android-app.result }}" != "success" ]; then exit 1; fi
+          if [ "${{ needs.windows-app.result }}" != "success" ]; then exit 1; fi

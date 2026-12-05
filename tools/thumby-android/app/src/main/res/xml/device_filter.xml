@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Raspberry Pi's vendor id, 0x2E8A: the RP2040 bootloader (0x0003)
+         and a running Pico SDK program with USB serial (0x000A). -->
+    <usb-device vendor-id="11914" product-id="3" />
+    <usb-device vendor-id="11914" product-id="10" />
+</resources>

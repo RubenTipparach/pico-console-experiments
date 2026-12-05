@@ -92,6 +92,10 @@ class Game:
         self.sdk = self.manifest.get("sdk") or "picosystem"
         self.web = bool(self.manifest.get("web", self.sdk == "32blit"))
         self.target = self.manifest.get("target") or self.slug
+        # Also built for the Thumby, from the same sources, by
+        # add_thumby_game(). Opt in: most games are colour and 120x120 and
+        # have nothing to show on a 72x40 one bit panel.
+        self.thumby = bool(self.manifest.get("thumby", False))
 
         if self.sdk not in ("picosystem", "32blit"):
             raise GameError("%s: sdk must be 'picosystem' or '32blit', got %r"
@@ -113,6 +117,7 @@ class Game:
             "sdk": self.sdk,
             "web": self.web,
             "target": self.target,
+            "thumby": self.thumby,
         }
 
 
@@ -235,9 +240,10 @@ def _plan_report(include, held, unlisted, explicit):
     if include:
         lines.append("Building %d game(s):\n\n" % len(include))
         for entry in include:
-            lines.append("- `%s` (%s, %s)\n" % (
+            lines.append("- `%s` (%s, %s%s)\n" % (
                 entry["slug"], entry["sdk"],
-                "web + device" if entry["web"] else "device only"))
+                "web + device" if entry["web"] else "device only",
+                " + Thumby" if entry.get("thumby") else ""))
     else:
         lines.append("Nothing to build. Every game is held in `build.yaml`.\n")
     if held:

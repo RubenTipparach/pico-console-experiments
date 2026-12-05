@@ -19,3 +19,13 @@ tools/picomon-editor/publish/
 # Local site previews
 site/
 __pycache__/
+
+# Thumby uploaders' build output
+tools/thumby-wpf/bin/
+tools/thumby-wpf/obj/
+tools/thumby-wpf/publish/
+tools/thumby-android/.gradle/
+tools/thumby-android/build/
+tools/thumby-android/app/build/
+tools/thumby-android/local.properties
+tools/thumby-android/.kotlin/

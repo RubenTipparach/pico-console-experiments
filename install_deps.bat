@@ -44,7 +44,7 @@ if "%MISSING%"=="1" (
 
 echo.
 echo Installing the 32blit python tool ^(needed by the desktop and pico builds^)...
-python -m pip install --user --upgrade 32blit
+python -m pip install --user --upgrade 32blit "bitstring<5"
 if errorlevel 1 exit /b 1
 
 echo.

@@ -1,0 +1,12 @@
+# Skylark gate: an octagon, radius 1 m, flown through along +z.
+# The game scales it to the gate radius for the lap.
+o gate
+v 0.9239 0.3827 0.0000
+v 0.3827 0.9239 0.0000
+v -0.3827 0.9239 0.0000
+v -0.9239 0.3827 0.0000
+v -0.9239 -0.3827 0.0000
+v -0.3827 -0.9239 0.0000
+v 0.3827 -0.9239 0.0000
+v 0.9239 -0.3827 0.0000
+f 1 2 3 4 5 6 7 8

@@ -34,6 +34,7 @@ add_library(pse-core STATIC
     src/parallel.cpp
     src/draw2d.cpp
     src/text.cpp
+    src/mono.cpp
     # Its own translation unit on purpose: a 2D game that never asks for the
     # shared rasterizer never links its 30 KB of scratch space, because an
     # archive member nothing references is never pulled in.
@@ -82,6 +83,16 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(pse-core PRIVATE
         -Wall -Wextra -Wno-unused-parameter
     )
+endif()
+
+# The Thumby runner: the core plus the one file that knows the Thumby's pins,
+# against the Pico SDK with no 32blit at all. See engine/src/thumby_pico.cpp.
+if(PSE_THUMBY)
+    add_library(pse-thumby STATIC src/thumby_pico.cpp)
+    target_link_libraries(pse-thumby PUBLIC pse-core pico_stdlib hardware_spi)
+    target_include_directories(pse-thumby PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/include)
+    return()
 endif()
 
 # Host tests link the core alone and stop here.

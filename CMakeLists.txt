@@ -4,7 +4,20 @@ cmake_minimum_required(VERSION 3.20)
 # CMP0118 (cross directory GENERATED properties) needs 3.20. The generated
 # model sources depend on that policy behaving predictably.
 
+# -DPSE_THUMBY=ON builds the Thumby .uf2s: games that call add_thumby_game(),
+# against the Pico SDK directly, because the 32blit SDK has no Thumby board.
+# The SDK's import has to run before project(), which is why this is up here.
+option(PSE_THUMBY "Build Thumby games against the Pico SDK" OFF)
+if(PSE_THUMBY)
+    set(PICO_BOARD pico CACHE STRING "The Thumby's flash and boot2 are a Pico's")
+    include(${PICO_SDK_PATH}/external/pico_sdk_import.cmake)
+endif()
+
 project(pico-console-experiments C CXX ASM)
+
+if(PSE_THUMBY)
+    pico_sdk_init()
+endif()
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
@@ -44,9 +57,29 @@ if(BUILD_ENGINE_TESTS)
     return()
 endif()
 
+# The Thumby build: no 32blit SDK, so add_picosystem_game becomes a no-op and
+# add_thumby_game does the work. Games are discovered exactly as below; one
+# that never calls add_thumby_game simply produces nothing here.
+if(PSE_THUMBY)
+    include(thumby_game)
+    function(add_picosystem_game NAME)
+    endfunction()
+    file(GLOB game_dirs RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/games CONFIGURE_DEPENDS
+         ${CMAKE_CURRENT_SOURCE_DIR}/games/*)
+    foreach(game ${game_dirs})
+        if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/games/${game}/CMakeLists.txt)
+            if(NOT DEFINED PICO_ONLY_GAME OR PICO_ONLY_GAME STREQUAL game)
+                add_subdirectory(games/${game})
+            endif()
+        endif()
+    endforeach()
+    return()
+endif()
+
 find_package(32BLIT CONFIG REQUIRED PATHS ../32blit-sdk $ENV{PATH_32BLIT_SDK})
 
 include(picosystem_game)
+include(thumby_game)
 
 # -DPSE_CONSOLE=ON builds the console: the menu plus every game console.yaml
 # lists, in one binary.
